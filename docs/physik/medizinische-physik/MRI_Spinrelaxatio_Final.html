@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MRI · Spinrelaxation nach dem HF-Puls</title>
+<style>
+:root{color-scheme:light;--ink:#142a40;--muted:#465f73;--line:#d8e2ea;--panel:#fff;--bg:#f0f5f8;--z:#057870;--xy:#a74413;--sum:#7135aa;--spin:#2968ba}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1320px;margin:auto;padding:28px clamp(14px,3vw,44px) 38px}
+header{border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:18px}
+.eyebrow{font-size:.78rem;font-weight:750;letter-spacing:.13em;text-transform:uppercase;color:var(--z)}
+h1{font-size:clamp(1.9rem,4vw,3.2rem);line-height:1.08;letter-spacing:-.045em;margin:.25rem 0 .55rem}
+h2{font-size:1.07rem;line-height:1.25;margin:0}
+p{margin:.35em 0}
+.sub,.note{color:var(--muted)}
+.note{font-size:.87rem}
+.controls,.card,details{background:var(--panel);border:1px solid var(--line);border-radius:13px}
+.controls{padding:13px 16px;margin-bottom:15px}
+.actions,.timeline,.legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.actions{margin-bottom:10px}
+button,select{font:inherit;background:#fff;color:var(--ink);border:1px solid #a9bece;border-radius:7px;padding:5px 10px}
+button{cursor:pointer;font-weight:650}
+button.primary{background:#172f46;border-color:#172f46;color:white}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #2968ba;outline-offset:3px}
+.timeline label{font-weight:700}
+.timeline input{flex:1;min-width:125px}
+.timeline output{min-width:79px;text-align:right}
+input[type=range]{accent-color:#226697}
+.settings{display:grid;grid-template-columns:repeat(3,1fr);gap:9px 22px;margin-top:9px}
+.setting{display:grid;grid-template-columns:1fr auto;gap:0 8px;font-size:.91rem}
+.setting input{grid-column:1/-1;width:100%;margin:2px 0}
+output{font-variant-numeric:tabular-nums;font-weight:720}
+.phase{border-left:4px solid #2968ba;padding:3px 11px;margin:10px 0 0;min-height:31px}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{min-width:0;padding:13px 14px;display:flex;flex-direction:column}
+.card canvas{width:100%;height:255px;display:block;margin:4px 0}
+.card .note:last-child{margin-top:auto}
+.legend{gap:4px 13px;font-size:.88rem;font-weight:650}
+.z{color:var(--z)} .xy{color:var(--xy)} .sum{color:var(--sum)} .spin{color:var(--spin)}
+details{margin-top:13px;padding:9px 14px}
+summary{cursor:pointer;font-weight:680}
+.formula{font-variant-numeric:tabular-nums}
+.view-angle{display:flex;gap:10px;align-items:center;font-size:.85rem;color:var(--muted);margin:.25em 0 .45em}
+.view-angle input{flex:1;min-width:70px}
+.card #spins,.card #spin3d{height:270px}
+@media(max-width:540px){.views,.settings{grid-template-columns:1fr}.chart{grid-column:auto}.card canvas{height:245px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="eyebrow">Medizinische Physik · MRI</div>
+<h1>Was passiert nach dem HF-Puls?</h1>
+<p class="sub">Verfolge die Spinphasen und die Magnetisierung während der T₁- und T₂-Relaxation.</p>
+</header>
+<section class="controls" aria-label="Steuerung der Simulation">
+<div class="actions">
+<button id="pulse" class="primary">HF-Puls auslösen</button>
+<button id="play" disabled>Abspielen</button>
+<button id="reset">Gleichgewicht</button>
+<button id="atZero">Direkt nach dem Puls</button>
+<button id="atT2">Zu t = T₂</button>
+<button id="atT1">Zu t = T₁</button>
+<label for="speed">Tempo</label>
+<select id="speed"><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+</div>
+<div class="timeline">
+<label for="time">Zeit nach dem Puls</label>
+<input id="time" type="range" min="0" max="3600" value="0" step="1" disabled>
+<output id="clock" for="time">–</output>
+</div>
+<div class="settings">
+<div class="setting"><label class="z" for="t1">T₁ · Längserholung</label><output id="valT1" for="t1"></output><input id="t1" type="range" min="300" max="1800" step="10" value="900"></div>
+<div class="setting"><label class="xy" for="t2">T₂ · Verlust der Phasenkohärenz</label><output id="valT2" for="t2"></output><input id="t2" type="range" min="30" max="300" step="10" value="150"></div>
+<div class="setting"><label for="angle">Kippwinkel des HF-Pulses</label><output id="valAngle" for="angle"></output><input id="angle" type="range" min="30" max="90" step="5" value="90"></div>
+</div>
+<p class="phase" id="phase"></p>
+</section>
+<div class="views">
+<section class="card">
+<h2>Spinüberschuss in 3D</h2>
+<p class="note">Ansicht im mitrotierenden Koordinatensystem</p>
+<canvas id="spin3d" role="img" aria-label="Magnetische Momente vor, während und nach dem HF-Puls"></canvas>
+<label class="view-angle" for="viewAngle">Blickrichtung drehen <input id="viewAngle" type="range" min="-180" max="180" value="-28" step="1"></label>
+<p class="note"><strong class="spin">Blau</strong> zeigt die Modellvektoren. Nach dem Puls verteilen sich ihre Queranteile auf verschiedene Richtungen. <strong class="sum">Violett</strong> zeigt die Nettomagnetisierung auf einer eigenen Skala.</p>
+</section>
+<section class="card">
+<h2>Spinphasen in der xy-Ebene</h2>
+<p class="note">Blick entlang der z-Achse</p>
+<canvas id="spins" role="img" aria-label="Draufsicht auf die transversalen Spinanteile"></canvas>
+<p class="note">Blau zeigt die Querprojektionen der einzelnen Pfeile. Nach dem Puls bündeln sie sich zunächst in einer Richtung. <strong class="xy">Orange</strong> zeigt M<sub>xy</sub> / M₀ auf einer eigenen Skala.</p>
+</section>
+<section class="card">
+<h2>Magnetisierung im Raum</h2>
+<p class="note">z-Achse parallel zum Hauptfeld B₀</p>
+<canvas id="magnet" role="img" aria-label="Räumliche Darstellung der Magnetisierung und ihrer Komponenten"></canvas>
+<div class="legend"><span class="sum">M / M₀</span><span class="z">M<sub>z</sub> / M₀ = <output id="mz"></output></span><span class="xy">M<sub>xy</sub> / M₀ = <output id="mxy"></output></span></div>
+</section>
+<section class="card chart">
+<h2>Zeitverlauf der Magnetisierung</h2>
+<p class="note">Beide Komponenten sind auf M₀ normiert.</p>
+<canvas id="plot" role="img" aria-label="Erholung der Längsmagnetisierung und Abklingen der transversalen Magnetisierung über die Zeit"></canvas>
+<p class="note"><strong class="xy">Bei t = T₂</strong> bleiben 37 % von M<sub>xy</sub>(0). <strong class="z">Bei t = T₁</strong> sind 63 % des anfänglichen Abstands von M<sub>z</sub>(0) zu M₀ aufgeholt.</p>
+</section>
+</div>
+<details>
+<summary>Physikalisches Modell und Formeln</summary>
+<p>Von den beiden Energiezuständen der Protonen ist derjenige mit dem magnetischen Moment parallel zu B₀ etwas stärker besetzt. Die Animation zeigt nur den kleinen Überschuss, der zur Nettomagnetisierung beiträgt. Die gleich stark besetzten Anteile der beiden Zustände liefern im Mittel entgegengesetzte Beiträge, die sich beim idealen HF-Puls gemeinsam drehen und weiterhin aufheben.</p>
+<p>Vor dem Puls sind die Pfeile des Überschusses schematisch auf einem Kegel verteilt. Ihre Queranteile heben sich auf. Der HF-Puls dreht die ganze Verteilung um den Kippwinkel α, sodass sich die Querprojektionen bündeln. Bei α = 90° liegen Pfeile ober- und unterhalb der xy-Ebene. Ihre z-Anteile heben sich exakt auf. Bei α &lt; 90° bleibt direkt nach dem Puls ein positiver Rest M<sub>z</sub> = M₀ · cos α.</p>
+<p>Bei der <strong>T₁-Relaxation</strong> führt Energieaustausch mit der Umgebung die Längsmagnetisierung zurück ins thermische Gleichgewicht. Bei der <strong>T₂-Relaxation</strong> verlieren die transversalen Spinanteile durch lokale Wechselwirkungen ihre gemeinsame Phase. Dadurch wird ihre Vektorsumme kleiner.</p>
+<p class="formula"><span class="z">M<sub>z</sub>(t) / M₀ = 1 − (1 − cos α) · exp(−t/T₁)</span><br><span class="xy">M<sub>xy</sub>(t) / M₀ = sin α · exp(−t/T₂)</span></p>
+<p>Der Kegelwinkel dient der Veranschaulichung. Nach dem Puls bleiben die blauen Modellvektoren sichtbar. Ihre Querprojektionen verlieren mit T₂ ihre gemeinsame Ausrichtung. Mit T₁ erholt sich der mittlere z-Anteil. Die Modellvektoren nähern sich dabei einer gleichmässigen Verteilung auf dem aufrechten Kegel. Im Gleichgewicht heben sich ihre Querkomponenten auf, während sich die z-Komponenten addieren. Der violette Summenpfeil folgt den Bloch-Gleichungen. Zusätzliche Feldinhomogenitäten tragen zum kürzeren T₂* bei.</p>
+<p><a href="https://socr.umich.edu/BPAD1/BPAD1_notes/BPAD1_Chap04_MRI.html#relaxation-and-tissue-contrast">Grundlage · Bloch-Gleichungen, University of Michigan</a></p>
+</details>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const ui = Object.fromEntries(['pulse','play','reset','atZero','atT1','atT2','speed','time','clock','t1','t2','angle','valT1','valT2','valAngle','phase','spins','spin3d','viewAngle','magnet','plot','mz','mxy'].map(id => [id,$(id)]));
+const palette = {ink:'#142a40', muted:'#465f73', axis:'#8ba4b7', grid:'#dce6ed', z:'#057870', xy:'#a74413', sum:'#7135aa', spin:'#2968ba'};
+const state = {mode:'equilibrium', t:0, pulseProgress:0, running:false, last:null};
+const TAU = Math.PI * 2;
+const coneAngle = 24*Math.PI/180;
+const spinCount = 16;
+const fmt = new Intl.NumberFormat('de-CH', {minimumFractionDigits:2, maximumFractionDigits:2});
+function parameters(){
+  const t1 = +ui.t1.value;
+  const t2 = +ui.t2.value;
+  const degrees = +ui.angle.value;
+  return {t1, t2, degrees, angle:degrees * Math.PI / 180, end:Math.ceil(4 * t1 / 100) * 100};
+}
+function magnetization(t, {t1,t2,angle}){
+  return {z:1 - (1 - Math.cos(angle)) * Math.exp(-t/t1), xy:Math.sin(angle) * Math.exp(-t/t2)};
+}
+function current(p){
+  if(state.mode === 'equilibrium') return {z:1, xy:0};
+  if(state.mode === 'pulse'){
+    const angle = p.angle * state.pulseProgress;
+    return {z:Math.cos(angle), xy:Math.sin(angle)};
+  }
+  return magnetization(state.t,p);
+}
+function phaseSpread(count, coherence){
+  // Der Mittelwert der cos-Phasen soll exp(−t/T₂) ergeben.
+  const phases = Array.from({length:count}, (_, i) => ((i + .5) / count - .5) * TAU);
+  if(coherence === 1) return phases.map(() => 0);
+  let min = 0;
+  let max = 1;
+  for(let step = 0; step < 28; step++){
+    const scale = (min + max) / 2;
+    const mean = phases.reduce((sum, phase) => sum + Math.cos(phase * scale), 0) / count;
+    if(mean > coherence) min = scale;
+    else max = scale;
+  }
+  return phases.map(phase => phase * (min + max) / 2);
+}
+function canvasSurface(canvas){
+  const {width,height} = canvas.getBoundingClientRect();
+  if(!width || !height) return null;
+  const dpi = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(width * dpi);
+  const pixelHeight = Math.round(height * dpi);
+  if(canvas.width !== pixelWidth || canvas.height !== pixelHeight){
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(pixelWidth/width,0,0,pixelHeight/height,0,0);
+  ctx.clearRect(0,0,width,height);
+  ctx.lineJoin = ctx.lineCap = 'round';
+  return {ctx,width,height};
+}
+function path(ctx,points,color,width=1,dash=[]){
+  ctx.strokeStyle=color;
+  ctx.lineWidth=width;
+  ctx.setLineDash(dash);
+  ctx.beginPath();
+  points.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function dot(ctx,x,y,r,color){
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,TAU);
+  ctx.fillStyle=color;
+  ctx.fill();
+}
+function arrow(ctx, a, b, color, weight=2, head=8){
+  const dx=b[0]-a[0], dy=b[1]-a[1];
+  const length=Math.hypot(dx,dy);
+  if(length<1) return;
+  const size=Math.min(head,length*.6);
+  const angle=Math.atan2(dy,dx);
+  const tipOffset=angle=>[b[0]-size*Math.cos(angle),b[1]-size*Math.sin(angle)];
+  path(ctx,[a,b],color,weight);
+  ctx.fillStyle=color;
+  ctx.beginPath();
+  ctx.moveTo(...b);
+  ctx.lineTo(...tipOffset(angle-.48));
+  ctx.lineTo(...tipOffset(angle+.48));
+  ctx.closePath();
+  ctx.fill();
+}
+function label(ctx,string,x,y,color=palette.muted,align='left',font='12px system-ui'){
+  ctx.fillStyle=color;
+  ctx.font=font;
+  ctx.textAlign=align;
+  ctx.textBaseline='middle';
+  ctx.fillText(string,x,y);
+}
+
+function coneVector(azimuth, tilt){
+  const x = Math.sin(coneAngle)*Math.cos(azimuth);
+  const y = Math.sin(coneAngle)*Math.sin(azimuth);
+  const z = Math.cos(coneAngle);
+  return [x*Math.cos(tilt)+z*Math.sin(tilt),y,-x*Math.sin(tilt)+z*Math.cos(tilt)];
+}
+function spinEnsemble(p){
+  const after = state.mode === 'relaxation';
+  const tilt = state.mode === 'equilibrium' ? 0 : p.angle * (after ? 1 : state.pulseProgress);
+  const longitudinal = after ? Math.exp(-state.t / p.t1) : 1;
+  const coherence = after ? Math.exp(-state.t / p.t2) : 1;
+  const pairs = spinCount / 2;
+  const phases = phaseSpread(pairs, coherence);
+  const recovered = 1 - longitudinal;
+  const equilibriumZ = Math.cos(coneAngle);
+  const meanX = equilibriumZ * Math.sin(tilt) * coherence;
+  const vectors = Array.from({length:spinCount}, (_, i) => {
+    const azimuth = TAU * (i + .11) / spinCount;
+    // Gegenüberliegende Vektoren teilen dieselbe Phasenverschiebung.
+    const phase = phases[(i * 5) % pairs];
+    const [x,y,z] = coneVector(azimuth, tilt);
+    const dispersedX = x * Math.cos(phase) - y * Math.sin(phase);
+    const dispersedY = x * Math.sin(phase) + y * Math.cos(phase);
+    const [eqX,eqY] = coneVector(azimuth, 0);
+    // Die Verteilung nähert sich dem Gleichgewichtskegel, ohne die vorgegebene Nettomagnetisierung zu verändern.
+    return [
+      meanX + longitudinal * (dispersedX - meanX) + recovered * eqX,
+      longitudinal * dispersedY + recovered * eqY,
+      longitudinal * z + recovered * equilibriumZ
+    ];
+  });
+  return {vectors, tilt};
+}
+function drawSpin3d(m,spins){
+  const surface=canvasSurface(ui.spin3d);
+  if(!surface) return;
+  const {ctx,width,height}=surface;
+  const origin=[width*.5,height*.51];
+  const radius=Math.min(width*.33,height*.366);
+  const azimuth=Number(ui.viewAngle.value)*Math.PI/180;
+  const cosine=Math.cos(azimuth), sine=Math.sin(azimuth);
+  const project=(x,y,z)=>{
+    const horizontal=x*cosine-y*sine;
+    const depth=x*sine+y*cosine;
+    return [origin[0]+radius*horizontal, origin[1]+radius*(.38*depth-.925*z)];
+  };
+  const plane=Array.from({length:81},(_,i)=>project(Math.cos(TAU*i/80),Math.sin(TAU*i/80),0));
+  path(ctx,plane,palette.grid,1.3);
+  arrow(ctx,project(-1.13,0,0),project(1.15,0,0),palette.axis,1.15);
+  arrow(ctx,project(0,-1.13,0),project(0,1.15,0),palette.axis,1.15);
+  arrow(ctx,project(0,0,-1.17),project(0,0,1.18),palette.axis,1.3);
+  for(const [name,point] of [['x′',project(1.24,0,0)],['y′',project(0,1.22,0)],['z · B₀',project(0,0,1.25)]]){
+    label(ctx,name,point[0]+5,point[1]-4);
+  }
+  const {vectors,tilt}=spins;
+  if(state.mode !== 'relaxation' || state.t === 0){
+    const rim=Array.from({length:81},(_,i)=>project(...coneVector(TAU*i/80,tilt)));
+    ctx.globalAlpha=.46;
+    path(ctx,rim,palette.spin,1.3);
+  }
+  for(const [x,y,z] of vectors){
+    const front=(1-x*sine-y*cosine)/2;
+    ctx.globalAlpha=.38+.55*front;
+    arrow(ctx,origin,project(x,y,z),palette.spin,1.65,8);
+  }
+  ctx.globalAlpha=1;
+  arrow(ctx,origin,project(.68*m.xy,0,.68*m.z),palette.sum,4.5,11);
+  dot(ctx,...origin,2.5,palette.ink);
+}
+function drawSpins(m,spins){
+  const surface=canvasSurface(ui.spins);
+  if(!surface) return;
+  const {ctx,width,height}=surface;
+  const x=width/2, y=height/2, r=Math.min(width,height)*.36;
+  const origin=[x,y];
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,TAU);
+  ctx.strokeStyle=palette.grid;
+  ctx.lineWidth=1.2;
+  ctx.stroke();
+  path(ctx,[[x-r-9,y],[x+r+9,y]],palette.grid);
+  path(ctx,[[x,y-r-9],[x,y+r+9]],palette.grid);
+  label(ctx,'x′',x+r+10,y-9);
+  label(ctx,'y′',x+8,y-r-12);
+  ctx.globalAlpha=.64;
+  for(const [vx,vy] of spins.vectors){
+    arrow(ctx,origin,[x+r*vx,y-r*vy],palette.spin,1.45,8);
+  }
+  ctx.globalAlpha=1;
+  const resultY=y+6;
+  arrow(ctx,[x,resultY],[x+r*m.xy,resultY],palette.xy,3.4,11);
+  dot(ctx,x,y,2.5,palette.ink);
+}
+
+function drawMagnet(m){
+  const surface=canvasSurface(ui.magnet);
+  if(!surface) return;
+  const {ctx,width,height}=surface;
+  const origin=[width*.48,height*.66];
+  const s=Math.min(width*.34,height*.38);
+  const project=(x,y,z)=>[origin[0]+s*(x-.68*y),origin[1]+s*(.13*x+.34*y-z)];
+  const plane=Array.from({length:81},(_,i)=>project(Math.cos(TAU*i/80),Math.sin(TAU*i/80),0));
+  path(ctx,plane,palette.grid,1.2);
+  arrow(ctx,project(-1.1,0,0),project(1.18,0,0),palette.axis,1.1);
+  arrow(ctx,project(0,-1.12,0),project(0,1.25,0),palette.axis,1.1);
+  arrow(ctx,project(0,0,-.43),project(0,0,1.25),palette.axis,1.25);
+  const xEnd=project(1.24,0,0), yEnd=project(0,1.35,0), zEnd=project(0,0,1.36);
+  label(ctx,'x′',xEnd[0],xEnd[1]-9);
+  label(ctx,'y′',yEnd[0],yEnd[1]+7,'#465f73','right');
+  label(ctx,'z · B₀',zEnd[0]+7,zEnd[1]);
+  const tip=project(m.xy,0,m.z), z=project(0,0,m.z), xy=project(m.xy,0,0);
+  path(ctx,[z,tip,xy],palette.axis,1,[4,4]);
+  arrow(ctx,origin,tip,palette.sum,5.5,13);
+  arrow(ctx,origin,z,palette.z,2.6,9);
+  arrow(ctx,origin,xy,palette.xy,2.6,9);
+  dot(ctx,...origin,2.6,palette.ink);
+  if(m.xy>.1 && m.z>.13) label(ctx,'M',tip[0]+8,tip[1]-8,palette.sum,'left','bold 14px system-ui');
+}
+function drawPlot(p,m){
+  const surface=canvasSurface(ui.plot);
+  if(!surface) return;
+  const {ctx,width,height}=surface;
+  const left=40, right=width-15, top=35, bottom=height-44;
+  const X=t=>left+(right-left)*t/p.end;
+  const Y=value=>bottom-(bottom-top)*value;
+  for(const value of [0,.25,.5,.75,1]){
+    path(ctx,[[left,Y(value)],[right,Y(value)]],palette.grid);
+    label(ctx,Number(value).toString().replace('.',','),left-8,Y(value),palette.muted,'right');
+  }
+  path(ctx,[[left,top],[left,bottom],[right,bottom]],palette.axis);
+  const intervals=width<340 ? 3 : 4;
+  for(let i=0;i<=intervals;i++){
+    const t=Math.round(i*p.end/intervals);
+    path(ctx,[[X(t),bottom],[X(t),bottom+4]],palette.axis);
+    label(ctx,String(t),X(t),bottom+14,palette.muted,'center');
+  }
+  label(ctx,'Zeit nach dem Puls (ms)',(left+right)/2,height-10,palette.muted,'center');
+  for(const [t,color,name,align] of [[p.t2,palette.xy,'T₂','right'],[p.t1,palette.z,'T₁','left']]){
+    path(ctx,[[X(t),top-8],[X(t),bottom]],color,1,[4,4]);
+    label(ctx,name,X(t)+(align==='right'?-4:4),top-14,color,align,'bold 13px system-ui');
+  }
+  const samples=Array.from({length:241},(_,i)=>i*p.end/240);
+  path(ctx,samples.map(t=>[X(t),Y(magnetization(t,p).z)]),palette.z,2.6);
+  path(ctx,samples.map(t=>[X(t),Y(magnetization(t,p).xy)]),palette.xy,2.6);
+  if(state.mode==='relaxation'){
+    path(ctx,[[X(state.t),top],[X(state.t),bottom]],palette.ink,1,[2,4]);
+    dot(ctx,X(state.t),Y(m.z),4,palette.z);
+    dot(ctx,X(state.t),Y(m.xy),4,palette.xy);
+  }
+}
+function render(){
+  const p=parameters(), m=current(p);
+  ui.valT1.textContent=p.t1+' ms';
+  ui.valT2.textContent=p.t2+' ms';
+  ui.valAngle.textContent=p.degrees+'°';
+  ui.time.max=p.end;
+  ui.time.value=Math.round(state.t);
+  ui.time.disabled=state.mode!=='relaxation';
+  ui.clock.textContent=state.mode==='relaxation' ? Math.round(state.t)+' ms' : '–';
+  ui.mz.textContent=fmt.format(m.z);
+  ui.mxy.textContent=fmt.format(m.xy);
+  ui.play.disabled=state.mode==='equilibrium';
+  ui.play.textContent=state.running ? 'Pause' : 'Abspielen';
+  const phaseText={equilibrium:'Vor dem Puls · Die Queranteile heben sich auf. Die Nettomagnetisierung zeigt entlang B₀.',pulse:'HF-Puls · Der Kegel kippt als Ganzes. Die Querprojektionen bündeln sich zur Seite.',relaxation:'Nach dem Puls · Die Querprojektionen laufen auseinander. Die Nettomagnetisierung richtet sich wieder entlang B₀ aus.'};
+  const status=state.mode==='relaxation' && state.t===0
+    ? (p.degrees===90
+      ? 'Direkt nach dem 90°-Puls · Die Querprojektionen zeigen zur selben Seite. Die z-Anteile ober- und unterhalb der xy-Ebene heben sich auf.'
+      : 'Direkt nach dem Puls · Die Querprojektionen sind gebündelt. Die z-Anteile ergeben noch eine positive Längsmagnetisierung.')
+    : phaseText[state.mode];
+  if(ui.phase.textContent!==status) ui.phase.textContent=status;
+  const spins=spinEnsemble(p);
+  drawSpin3d(m,spins);
+  drawSpins(m,spins);
+  drawMagnet(m);
+  drawPlot(p,m);
+}
+let frame=null;
+function requestFrame(){
+  if(frame===null) frame=requestAnimationFrame(tick);
+}
+function tick(now){
+  frame=null;
+  if(!state.running) return;
+  const elapsed=state.last===null ? 0 : Math.min(now-state.last,50);
+  state.last=now;
+  if(state.mode==='pulse'){
+    state.pulseProgress=Math.min(1,state.pulseProgress+elapsed*Number(ui.speed.value)/1200);
+    if(state.pulseProgress===1) state.mode='relaxation';
+  } else {
+    state.t=Math.min(parameters().end,state.t+elapsed*0.25*Number(ui.speed.value));
+    if(state.t===parameters().end) state.running=false;
+  }
+  render();
+  if(state.running) requestFrame();
+}
+function seek(t){
+  Object.assign(state,{mode:'relaxation',t,running:false,last:null});
+  render();
+}
+ui.pulse.addEventListener('click',()=>{
+  Object.assign(state,{mode:'pulse',t:0,pulseProgress:0,running:true,last:null});
+  render();
+  requestFrame();
+});
+ui.play.addEventListener('click',()=>{
+  if(state.mode==='equilibrium') return;
+  if(state.t>=parameters().end) state.t=0;
+  state.running=!state.running;
+  state.last=null;
+  render();
+  if(state.running) requestFrame();
+});
+ui.reset.addEventListener('click',()=>{
+  Object.assign(state,{mode:'equilibrium',t:0,running:false,last:null});
+  render();
+});
+ui.time.addEventListener('input',()=>seek(Number(ui.time.value)));
+ui.viewAngle.addEventListener('input',render);
+ui.atZero.addEventListener('click',()=>seek(0));
+ui.atT1.addEventListener('click',()=>seek(parameters().t1));
+ui.atT2.addEventListener('click',()=>seek(parameters().t2));
+for(const input of [ui.t1,ui.t2,ui.angle]){
+  input.addEventListener('input',()=>{
+    state.t=Math.min(state.t,parameters().end);
+    render();
+  });
+}
+new ResizeObserver(render).observe(document.querySelector('.views'));
+render();
+</script>
+</body>
+</html>
