@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="de-CH">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photonen und Materie</title>
+<style>
+:root{--ink:#182e3d;--muted:#405965;--line:#cbdadf;--paper:#f1f6f5;--green:#145852;--amber:#a84e08;--blue:#17669e;--pink:#9c3465}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:clamp(14px,3vw,34px)}h1{font-size:clamp(29px,4.5vw,46px);letter-spacing:-.04em;line-height:1.1;margin:0 0 15px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}button,input{font:inherit}button{cursor:pointer;background:white;border:1px solid var(--line);border-radius:8px;padding:8px 13px;color:var(--ink);min-height:42px}button[aria-pressed=true],#play{background:var(--green);border-color:var(--green);color:white}button:hover{filter:brightness(.95)}
+:focus-visible{outline:3px solid #b75913;outline-offset:3px}
+.layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(275px,1fr);gap:12px}figure,.info{margin:0;background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden}
+svg{display:block;width:100%;height:auto;background:#fbfdfd;font-family:system-ui,sans-serif}.sym{font-size:18px;font-weight:750;text-anchor:middle;dominant-baseline:central}.lbl{font-size:16px;font-weight:650;paint-order:stroke;stroke:#fbfdfd;stroke-width:4px;stroke-linejoin:round}
+figcaption{min-height:63px;padding:10px 14px;border-top:1px solid var(--line);font-size:.92rem;color:var(--muted)}
+.info{padding:15px}h2{font-size:1.17rem;margin:0 0 12px}.slider{display:block;margin-bottom:10px}.slider span{display:flex;justify-content:space-between;gap:8px;font-size:.9rem;font-weight:650}output{font-variant-numeric:tabular-nums}input[type=range]{display:block;width:100%;margin:4px 0 0;accent-color:var(--green);cursor:pointer}
+dl{margin:9px 0 10px;border-top:1px solid var(--line)}dl div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line);padding:6px 0;font-size:.87rem}dd{margin:0;white-space:nowrap;font-weight:650}
+.wavelengths{border-top:1px solid var(--line);padding-top:9px;margin-top:10px;display:grid;gap:4px}
+.wavelengths div{display:grid;grid-template-columns:minmax(76px,1fr) 74px minmax(60px,auto);gap:5px;align-items:center;font-size:.81rem}
+.wavelengths output{text-align:right;font-weight:650;white-space:nowrap}
+.wavelengths p{font-size:.76rem;color:var(--muted);margin:1px 0}
+#formula{font-size:.9rem;color:var(--green);font-weight:650;margin:0 0 5px}#explain,details p{font-size:.87rem;color:var(--muted);margin:0}
+.controls{display:flex;align-items:center;gap:7px;margin:12px 0;flex-wrap:wrap}.timeline{display:flex;gap:10px;align-items:center;flex:1;min-width:200px;padding-left:5px}.timeline input{margin:0}#play{min-width:98px}
+details{border-top:1px solid var(--line);padding:9px 0}summary{cursor:pointer;font-weight:650}details p{margin:6px 0}a{color:var(--green)}
+[hidden]{display:none!important}
+@media(max-width:740px){.layout{grid-template-columns:1fr}.info{padding:13px}.lbl{font-size:18px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<main>
+<h1>Wie Photonen mit Materie wechselwirken</h1>
+<nav aria-label="Wechselwirkung">
+<button type="button" data-kind="photo" aria-pressed="true">Photoeffekt</button>
+<button type="button" data-kind="compton" aria-pressed="false">Compton-Streuung</button>
+<button type="button" data-kind="pair" aria-pressed="false">Paarerzeugung</button>
+</nav>
+<div class="layout">
+<figure>
+<svg id="scene" viewBox="0 0 720 380" role="img" aria-labelledby="sceneTitle"></svg>
+<figcaption id="caption"></figcaption>
+</figure>
+<section class="info" aria-labelledby="balance">
+<h2 id="balance">Energiebilanz</h2>
+<label class="slider" for="energy"><span>Photonenenergie <output id="energyValue"></output></span><input id="energy" type="range"></label>
+<label class="slider" for="angle" id="angleControl" hidden><span>Streuwinkel des Photons <output id="angleValue"></output></span><input id="angle" type="range" min="0" max="180" step="1" value="65"></label>
+<dl id="values"></dl>
+<p id="formula"></p>
+<p id="explain"></p>
+<div class="wavelengths" aria-label="Wellenlängen">
+<div><span>Einfallend</span><svg id="incomingWave" viewBox="0 0 78 18" aria-hidden="true"></svg><output id="incomingLambda"></output></div>
+<div id="scatteredLambdaRow" hidden><span>Gestreut</span><svg id="outgoingWave" viewBox="0 0 78 18" aria-hidden="true"></svg><output id="scatteredLambda"></output></div>
+<p>λ = hc / Eγ · Wellenabstände schematisch skaliert</p>
+</div>
+</section>
+</div>
+<div class="controls">
+<button id="play" type="button">Start</button>
+<button id="reset" type="button">Zum Anfang</button>
+<label class="timeline" for="time">Ablauf <input id="time" type="range" min="0" max="1000" step="1" value="0" aria-label="Position im Ablauf"></label>
+</div>
+<details>
+<summary>Modell und Quellen</summary>
+<p>Jede Ansicht zeigt ein mögliches Einzelereignis. Die Animation zeigt weder Häufigkeiten noch reale Distanzen, Zeiten oder Geschwindigkeiten. Die Wellenlinie steht für ein Photon und der Pfeil für seine Ausbreitungsrichtung. Die Zahlenwerte für die Wellenlänge folgen aus λ = hc / Eγ. Die gezeichneten Wellenabstände sind komprimiert, damit auch sehr kurze Wellenlängen sichtbar bleiben.</p>
+<p>Beim Photoeffekt gilt die Energiebilanz für die K-Schale eines Iodatoms mit 33,17 keV Bindungsenergie. Der Atomrückstoss und die spätere Relaxation der Elektronenhülle sind im Bild ausgeblendet. Für Compton dient ein freies, anfangs ruhendes Elektron als Näherung. Bei der Paarerzeugung wird ein symmetrischer Beispielausgang mit einem schweren Kern (Blei-208) und kleinem Kernrückstoss berechnet. Die Winkel und Energieaufteilungen der erzeugten Teilchen können in realen Ereignissen variieren.</p>
+<p><a href="https://www-pub.iaea.org/MTCD/Publications/PDF/Pub1564webNew-74666420.pdf">IAEA · Diagnostic Radiology Physics, Kapitel 2</a> · <a href="https://physics.nist.gov/PhysRefData/XrayMassCoef/ElemTab/z53.html">NIST · Iod-K-Kante</a></p>
+</details>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const buttons = [...document.querySelectorAll("[data-kind]")];
+const scene = $("scene"), energy = $("energy"), angle = $("angle"), timeline = $("time");
+const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+const color = {photon:"#a84e08", electron:"#17669e", positron:"#9c3465", nucleus:"#64517e", ink:"#182e3d"};
+const origin = {x:347,y:205};
+const mass = 511;
+const nucleusMass = 193700000;
+const binding = 33.17;
+const pairThreshold = 2 * mass * (1 + mass / nucleusMass);
+const presets = {
+  photo: {low:15,high:120,initial:60,title:"Photoeffekt an der K-Schale von Iod"},
+  compton: {low:20,high:1000,initial:180,title:"Compton-Streuung an einem Elektron"},
+  pair: {low:700,high:3000,initial:1800,title:"Paarerzeugung im Feld eines Atomkerns"}
+};
+const energyByKind = Object.fromEntries(Object.entries(presets).map(([key,p])=>[key,p.initial]));
+const fmt = new Intl.NumberFormat("de-CH",{maximumFractionDigits:2});
+const keV = value => fmt.format(value) + " keV";
+const pmFormat = new Intl.NumberFormat("de-CH",{maximumFractionDigits:3});
+const wavelengthPm = E => 1239.841984 / E;
+const pm = E => pmFormat.format(wavelengthPm(E)) + " pm";
+const radians = deg => deg * Math.PI / 180;
+
+function compton(E, degrees) {
+  const theta = radians(degrees);
+  const scattered = E / (1 + E / mass * (1 - Math.cos(theta)));
+  const px = E - scattered * Math.cos(theta);
+  const py = scattered * Math.sin(theta);
+  return {scattered, kinetic:E-scattered, theta, recoilAngle:Math.atan2(py,px)};
+}
+
+function pair(E) {
+  if (E < pairThreshold) return null;
+  const theta = radians(26);
+  const recoil = p => {
+    const momentum = E - 2 * p * Math.cos(theta);
+    return momentum ** 2 / (Math.hypot(nucleusMass,momentum) + nucleusMass);
+  };
+  let lo = 0, hi = E;
+  for (let i=0;i<45;i++) {
+    const p = (lo + hi) / 2;
+    if (2 * Math.hypot(mass,p) + recoil(p) > E) hi = p;
+    else lo = p;
+  }
+  const p = (lo + hi) / 2;
+  return {theta, kinetic:p ** 2 / (Math.hypot(mass,p) + mass), recoil:recoil(p)};
+}
+
+let kind="photo", time=motionPreference.matches?1:0, playing=!motionPreference.matches, last=0;
+let needsDraw=true;
+const collision = .43;
+
+function parameters() {
+  const E = Number(energy.value);
+  if (kind==="photo") return {E, allowed:E>=binding, kinetic:E-binding};
+  if (kind==="compton") return {E, allowed:true, ...compton(E, Number(angle.value))};
+  const product = pair(E);
+  return {E, allowed:Boolean(product), ...product};
+}
+
+function updatePanel() {
+  const p = parameters();
+  let rows, formula, explain;
+  $("energyValue").textContent = keV(p.E);
+  $("angleValue").textContent = angle.value + "°";
+  $("incomingLambda").textContent = pm(p.E);
+  $("incomingWave").innerHTML = photon(73,9,0,67,p.E);
+  $("scatteredLambdaRow").hidden = kind !== "compton";
+  if (kind === "compton") {
+    $("scatteredLambda").textContent = pm(p.scattered);
+    $("outgoingWave").innerHTML = photon(73,9,0,67,p.scattered);
+  }
+  if (kind==="photo") {
+    rows = [["K-Bindungsenergie (Iod)",keV(binding)],["Kinetische Energie des Photoelektrons",p.allowed?keV(p.kinetic):"–"]];
+    formula = p.allowed ? "Eₖᵢₙ = Eγ − Eᵦ" : "Eγ < Eᵦ";
+    explain = p.allowed ? "Das Photon wird absorbiert. Ein Elektron verlässt die K-Schale." : "Die Energie reicht nicht für die Ionisation der K-Schale. Andere Wechselwirkungen sind möglich.";
+  } else if (kind==="compton") {
+    rows = [["Gestreutes Photon",keV(p.scattered)],["Kinetische Energie des Elektrons",keV(p.kinetic)]];
+    formula = "Eγ′ = Eγ / [1 + (Eγ / 511 keV) · (1 − cos θ)]";
+    explain = "Mit grösserem Streuwinkel gibt das Photon mehr Energie an das Elektron ab. Die Elektronenrichtung folgt aus der Impulserhaltung.";
+  } else {
+    rows = [["Ruheenergie von e⁻ und e⁺",keV(2*mass)],["Kinetische Energie je Teilchen",p.allowed?keV(p.kinetic):"–"],["Kernrückstoss (Energie)",p.allowed && p.recoil<.01 ? "< 0,01 keV" : p.allowed?keV(p.recoil):"–"]];
+    formula = p.allowed ? "Eγ = 2 mₑc² + Eₖᵢₙ,₋ + Eₖᵢₙ,₊ + Eᵣ" : "Schwelle ≈ 1,022 MeV";
+    explain = p.allowed ? "Das Photon verschwindet. Der Kern übernimmt einen Teil des Impulses. Gezeigt ist eine mögliche symmetrische Energieaufteilung." : "Unterhalb der Schwelle entsteht kein Paar. Andere Wechselwirkungen sind möglich.";
+  }
+  $("values").innerHTML = rows.map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+value.replace("<","&lt;")+'</dd></div>').join("");
+  $("formula").textContent=formula;
+  $("explain").textContent=explain;
+}
+
+const text = (x,y,value,fill=color.ink,anchor="start") => '<text class="lbl" x="'+x+'" y="'+y+'" fill="'+fill+'" text-anchor="'+anchor+'">'+value+'</text>';
+const particle = (x,y,glyph,fill,r=13) =>
+  '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="#fff" stroke-width="1.5"/><text class="sym" x="'+x+'" y="'+y+'" fill="white">'+glyph+'</text>';
+const pathLine = (x,y,u,v,stroke,opacity=1) =>
+  '<path d="M'+x+','+y+' L'+u+','+v+'" fill="none" stroke="'+stroke+'" stroke-width="2" stroke-dasharray="5 6" opacity="'+opacity+'"/>';
+const polar = (length,theta) => ({x:origin.x+length*Math.cos(theta),y:origin.y+length*Math.sin(theta)});
+
+function waveSpacing(E) {
+  return 24 * (wavelengthPm(E) / wavelengthPm(180)) ** 0.41;
+}
+
+function photon(x,y,theta,distance,E) {
+  const length=Math.min(67,distance);
+  if(length<=1) return "";
+  const degrees=theta*180/Math.PI;
+  const spacing=waveSpacing(E);
+  const samples=Math.max(2,Math.ceil(length / spacing * 14));
+  let d="";
+  for(let i=0;i<=samples;i++) {
+    const dx=length*(i/samples-1);
+    d+=(i?" L":"M")+dx.toFixed(2)+","+(5*Math.sin(2*Math.PI*dx/spacing)).toFixed(2);
+  }
+  return '<g transform="translate('+x+' '+y+') rotate('+degrees+')" stroke="'+color.photon+'" stroke-width="2.8" fill="none" stroke-linecap="round"><path d="'+d+'"/><path d="M-8,-5 L0,0 L-8,5"/></g>';
+}
+function ray(theta,length,progress,stroke,glyph,label,photonEnergy) {
+  const end=polar(length,theta);
+  const now=polar(length*progress,theta);
+  const labelX=Math.max(92,Math.min(620,end.x));
+  const labelY=Math.max(35,Math.min(358,end.y+(Math.sin(theta)>.1?28:-18)));
+  return pathLine(origin.x,origin.y,end.x,end.y,stroke,.72) +
+    (glyph==="γ" ? photon(now.x,now.y,theta,length*progress,photonEnergy) : particle(now.x,now.y,glyph,stroke)) +
+    text(labelX,labelY,label,stroke,"middle");
+}
+
+function paint() {
+  const p=parameters();
+  const after=time>=collision;
+  const t=Math.max(0,(time-collision)/(1-collision));
+  const hit=after && p.allowed;
+  const zeroAngle=kind==="compton" && p.kinetic<1e-9;
+  let s='<title id="sceneTitle">'+presets[kind].title+'</title><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M0 32 V0 H32" fill="none" stroke="#e9f0f1" stroke-width="1"/></pattern></defs><rect width="720" height="380" fill="url(#grid)"/>';
+  s+=pathLine(39,origin.y,origin.x-8,origin.y,color.photon,.62);
+  if (!(kind==="compton" && after && p.theta>radians(130))) s+=text(43,origin.y-28,"Einfallendes Photon",color.photon);
+
+  if (kind==="photo") {
+    s+='<circle cx="347" cy="245" r="40" fill="#f2edf7" stroke="#a99abe" stroke-width="1.4"/>';
+    s+=particle(347,245,"+",color.nucleus,13)+text(347,308,"Iodatom · K-Schale",color.nucleus,"middle");
+    if (!hit) s+=particle(origin.x,origin.y,"−",color.electron,10);
+    else s+='<circle cx="347" cy="205" r="10" fill="#fff" stroke="#17669e" stroke-dasharray="3 3" stroke-width="2"/>'+text(336,177,"K-Lücke",color.electron,"end");
+  } else if (kind==="compton") {
+    if(!hit || zeroAngle) s+=particle(origin.x,origin.y,"−",color.electron,12)+text(347,243,"Elektron",color.electron,"middle");
+  } else {
+    const shift=hit?12*t:0;
+    s+='<circle cx="'+(347+shift)+'" cy="246" r="25" fill="#f2edf7" stroke="#a99abe" stroke-width="1.4"/>';
+    s+=particle(347+shift,246,"+",color.nucleus,14)+text(347,304,"Atomkern",color.nucleus,"middle");
+    if(hit) s+=pathLine(371,246,420,246,color.nucleus,.75);
+  }
+
+  if (!after) {
+    const x=46+(origin.x-46)*time/collision;
+    s+=photon(x,origin.y,0,x-28,p.E);
+  } else if (!p.allowed) {
+    const x=origin.x+305*t;
+    s+=pathLine(origin.x,origin.y,651,origin.y,color.photon,.5)+photon(x,origin.y,0,67,p.E);
+  } else if (kind==="photo") {
+    s+=ray(radians(-25),236,t,color.electron,"−","Photoelektron");
+  } else if (kind==="compton") {
+    const length = a => 1 / Math.hypot(Math.cos(a)/224,Math.sin(a)/104);
+    s+=ray(-p.theta,length(p.theta),t,color.photon,"γ","Gestreutes Photon",p.scattered);
+    if(!zeroAngle) s+=ray(p.recoilAngle,length(p.recoilAngle),t,color.electron,"−","Rückstoss-Elektron");
+    if(p.theta>.03 && p.theta<Math.PI-.03) {
+      const arc=polar(35,-p.theta);
+      s+='<path d="M382,205 A35,35 0 0 0 '+arc.x+','+arc.y+'" fill="none" stroke="#8a704e" stroke-width="1.4"/>';
+    }
+  } else {
+    s+=ray(-p.theta,238,t,color.electron,"−","Elektron");
+    s+=ray(p.theta,238,t,color.positron,"+","Positron");
+  }
+  scene.innerHTML=s;
+  const caption = !after ? "Ein Photon nähert sich dem Ort der Wechselwirkung."
+    : !p.allowed ? "Das Photon läuft im gezeigten Modell weiter. Seine Energie reicht für diesen Prozess nicht aus."
+    : kind==="photo" ? "Das Photon ist absorbiert. In der K-Schale bleibt eine Lücke zurück."
+    : kind==="pair" ? "Aus dem Photon sind ein Elektron und ein Positron entstanden. Der Kern erhält einen kleinen Rückstoss."
+    : zeroAngle ? "Bei 0° bleibt die Photonenenergie im Modell unverändert. Das Elektron erhält keinen Rückstoss."
+    : "Das gestreute Photon hat weniger Energie. Der Rest erscheint als Bewegungsenergie des Elektrons.";
+  if($("caption").textContent!==caption) $("caption").textContent=caption;
+  timeline.value=Math.round(time*1000);
+  $("play").textContent=playing?"Pause":time>=1?"Wiederholen":"Start";
+}
+
+function choose(next) {
+  kind=next;
+  const p=presets[kind];
+  buttons.forEach(btn=>btn.setAttribute("aria-pressed",String(btn.dataset.kind===kind)));
+  energy.min=p.low;energy.max=p.high;energy.step=1;energy.value=energyByKind[kind];
+  $("angleControl").hidden=kind!=="compton";
+  time=motionPreference.matches?1:0;
+  playing=!motionPreference.matches;
+  updatePanel();needsDraw=true;
+}
+buttons.forEach(btn=>btn.addEventListener("click",()=>choose(btn.dataset.kind)));
+energy.addEventListener("input",()=>{
+  energyByKind[kind]=Number(energy.value);
+  updatePanel();needsDraw=true;
+});
+angle.addEventListener("input",()=>{updatePanel();needsDraw=true;});
+timeline.addEventListener("input",()=>{playing=false;time=Number(timeline.value)/1000;needsDraw=true;});
+$("play").addEventListener("click",()=>{if(time>=1)time=0;playing=!playing;needsDraw=true;});
+$("reset").addEventListener("click",()=>{time=0;playing=false;needsDraw=true;});
+motionPreference.addEventListener("change",e=>{if(e.matches)playing=false;needsDraw=true;});
+
+function frame(stamp) {
+  if(playing && last) {
+    time=Math.min(1,time+Math.min(60,stamp-last)/4500);
+    if(time>=1)playing=false;
+    needsDraw=true;
+  }
+  last=stamp;
+  if(needsDraw) {paint();needsDraw=false;}
+  requestAnimationFrame(frame);
+}
+choose("photo");
+paint();
+requestAnimationFrame(frame);
+</script>
+</html>

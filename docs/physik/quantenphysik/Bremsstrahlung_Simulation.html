@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wie Bremsstrahlung entsteht</title>
+<style>
+:root{color-scheme:light;--ink:#112939;--muted:#425d6d;--blue:#086b91;--amber:#9a4b00;--border:#cbdae2;--paper:#f3f7f9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1120px;margin:auto;padding:clamp(14px,3vw,34px)}
+header{margin-bottom:18px}
+h1{font-size:clamp(25px,4vw,43px);line-height:1.12;margin:0 0 7px;letter-spacing:-.035em}
+p{margin:0}
+header p, .hint, details p{color:var(--muted)}
+figure{margin:0;background:white;border:1px solid var(--border);border-radius:16px;overflow:hidden}
+canvas{display:block;width:100%;height:clamp(310px,47vw,490px);background:#f9fcfe}
+figcaption{display:flex;flex-wrap:wrap;gap:.35rem 1.2rem;padding:10px 15px;border-top:1px solid var(--border);font-size:.88rem}
+.key::before{content:"";display:inline-block;width:12px;height:4px;background:var(--swatch);border-radius:2px;margin-right:7px;vertical-align:middle}
+.controls{display:grid;grid-template-columns:auto minmax(220px,1fr) auto;gap:14px;align-items:end;margin-top:14px}
+button,select{border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font:inherit;padding:8px 11px;min-height:42px}
+button{cursor:pointer}
+#play{background:#075977;color:white;border-color:#075977;min-width:100px}
+button:hover,select:hover{filter:brightness(.94)}
+:focus-visible{outline:3px solid #b76015;outline-offset:3px}
+.control-title{display:block;font-size:.85rem;font-weight:650;margin-bottom:3px}
+.timeline{min-width:0}
+.timeline label{display:flex;justify-content:space-between;gap:8px}
+output{font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:0;height:25px;accent-color:#075977}
+.actions{display:flex;gap:6px}
+.hint{min-height:3.25em;margin:10px 0;font-size:.94rem}
+details{border-top:1px solid var(--border);padding:11px 0}
+summary{font-weight:650;cursor:pointer}
+details p{margin-top:7px}
+a{color:#075977}
+@media(max-width:680px){.controls{grid-template-columns:1fr 1fr}.timeline{grid-row:1;grid-column:1/-1}.mode{justify-self:end}.key{white-space:nowrap}}
+@media(max-width:370px){.controls{grid-template-columns:1fr}.mode{justify-self:start}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Wie Bremsstrahlung entsteht</h1>
+<p>Ein Atomkern lenkt ein Elektron ab. Beobachte, wie sich die Änderung seines Feldes mit Lichtgeschwindigkeit ausbreitet.</p>
+</header>
+<figure>
+<canvas id="plot" role="img" aria-label="Elektron auf einer gekrümmten Bahn nahe am positiven Atomkern. Feldpfeile und eine sich ausbreitende Zone zeigen die elektrische Feldänderung."></canvas>
+<figcaption>
+<span class="key" style="--swatch:#086b91">Elektron und Bahn</span>
+<span class="key" style="--swatch:#496879">Elektrisches Feld</span>
+<span class="key" style="--swatch:#b76015">Strahlungsfeld</span>
+<span class="key" style="--swatch:#7b3f87">Positiver Atomkern</span>
+</figcaption>
+</figure>
+<section class="controls" aria-label="Steuerung">
+<div class="actions">
+<button id="play" type="button">Start</button>
+<button id="reset" type="button">Zurücksetzen</button>
+</div>
+<div class="timeline">
+<label class="control-title" for="time"><span>Zeit</span><output id="clock" for="time"></output></label>
+<input id="time" type="range" min="-3.6" max="7.1" step="0.01" value="-3.6">
+</div>
+<label class="mode"><span class="control-title">Anzeige</span>
+<select id="mode"><option value="total">Gesamtes E-Feld</option><option value="radiation">Nur Strahlungsfeld</option></select>
+</label>
+</section>
+<p class="hint" id="stage"></p>
+<details>
+<summary>Was zeigt das Modell?</summary>
+<p>Die Bahn des Elektrons ist vorgegeben und nähert eine Ablenkung an. Die Pfeile zeigen das elektrische Feld des Elektrons. Der Kern markiert die Ursache der Ablenkung. Sein eigenes Feld ist ausgeblendet. Die Zeit und die Entfernungen sind in Modelleinheiten angegeben, mit <i>c</i> = 1. Die Pfeillängen sind zur besseren Lesbarkeit nicht linear skaliert.</p>
+<p>Für jeden Feldpfeil verwendet das Modell den früheren Zustand des Elektrons, dessen Signal den Pfeil gerade erreicht. Die orange Zone markiert die Signale aus der Beschleunigungsphase. Ihre Grenzen gehen vom jeweiligen Ort des Elektrons zu Beginn und Ende der Ablenkung aus. Das Modell zeigt das klassische Strahlungsfeld. In der Quantenphysik wird die abgestrahlte Energie in Photonenportionen übertragen. <a href="https://kirkmcd.princeton.edu/examples/radiation.pdf">Elektrodynamisches Modell</a></p>
+</details>
+</main>
+<script>
+"use strict";
+const start = -0.65;
+const finish = 0.65;
+const duration = finish - start;
+const initialTime = -3.6;
+const finalTime = 7.1;
+const vx = 0.43;
+const changeVy = 0.49;
+const number = new Intl.NumberFormat("de-CH", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+function motion(t) {
+  if (t <= start) return {x: vx * t, y: 0, vx, vy: 0, ay: 0};
+  if (t >= finish) return {
+    x: vx * t, y: -changeVy * (duration / 2 + t - finish), vx, vy: -changeVy, ay: 0
+  };
+  const u = (t - start) / duration;
+  return {
+    x: vx * t,
+    y: -changeVy * duration / 2 * (u - Math.sin(Math.PI * u) / Math.PI),
+    vx,
+    vy: -changeVy / 2 * (1 - Math.cos(Math.PI * u)),
+    ay: -changeVy * Math.PI / (2 * duration) * Math.sin(Math.PI * u)
+  };
+}
+
+function retardedTime(x, y, now) {
+  const current = motion(now);
+  const distance = Math.hypot(x - current.x, y - current.y);
+  // With beta < 0.66, the light-travel time is at most distance / (1 - 0.66).
+  let early = now - 3 * distance;
+  let late = now;
+  for (let i = 0; i < 22; i++) {
+    const middle = (early + late) / 2;
+    const source = motion(middle);
+    if (middle + Math.hypot(x - source.x, y - source.y) > now) late = middle;
+    else early = middle;
+  }
+  return (early + late) / 2;
+}
+
+function fieldAt(x, y, now) {
+  const emission = retardedTime(x, y, now);
+  const source = motion(emission);
+  const r = Math.hypot(x - source.x, y - source.y);
+  if (r < 0.29) return null;
+  const nx = (x - source.x) / r;
+  const ny = (y - source.y) / r;
+  const ux = nx - source.vx;
+  const uy = ny - source.vy;
+  const k = 1 - nx * source.vx - ny * source.vy;
+  // Liénard–Wiechert electric field, in units with c = 1 and q/(4 pi epsilon0) = -1.
+  const near = -(1 - source.vx ** 2 - source.vy ** 2) / (k ** 3 * r ** 2);
+  const far = -source.ay / (k ** 3 * r);
+  const rx = far * ux * ny;
+  const ry = far * (uy * ny - k);
+  return {x: near * ux + rx, y: near * uy + ry, rx, ry};
+}
+
+const canvas = document.querySelector("#plot");
+const ctx = canvas.getContext("2d");
+const slider = document.querySelector("#time");
+const play = document.querySelector("#play");
+const reset = document.querySelector("#reset");
+const mode = document.querySelector("#mode");
+const clock = document.querySelector("#clock");
+const stage = document.querySelector("#stage");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let now = initialTime;
+let running = !reducedMotion.matches;
+let previous = 0;
+let redraw = true;
+
+function draw() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const pixelWidth = Math.round(w * dpr), pixelHeight = Math.round(h * dpr);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const narrow = w < 515;
+  const scale = Math.min(w / (narrow ? 9.2 : 16.2), h / 8.8);
+  const originY = h * 0.46;
+  const sx = x => w / 2 + x * scale;
+  const sy = y => originY - y * scale;
+
+  ctx.strokeStyle = "#e3edf2";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = Math.ceil(-w / 2 / scale); sx(x) < w; x++) {
+    ctx.moveTo(sx(x), 0); ctx.lineTo(sx(x), h);
+  }
+  for (let y = Math.ceil((originY - h) / scale); sy(y) > 0; y++) {
+    ctx.moveTo(0, sy(y)); ctx.lineTo(w, sy(y));
+  }
+  ctx.stroke();
+
+  function circle(x, y, r) {
+    ctx.moveTo(sx(x) + r * scale, sy(y));
+    ctx.arc(sx(x), sy(y), r * scale, 0, 2 * Math.PI);
+  }
+
+  if (now > start) {
+    const first = motion(start);
+    ctx.beginPath();
+    circle(first.x, first.y, now - start);
+    if (now > finish) {
+      const last = motion(finish);
+      circle(last.x, last.y, now - finish);
+    }
+    ctx.fillStyle = "rgba(244,166,78,.20)";
+    ctx.fill("evenodd");
+    ctx.strokeStyle = "#b86d28";
+    ctx.setLineDash([4, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  function vector(x, y, dx, dy, radiative) {
+    const strength = Math.hypot(dx, dy);
+    if (strength < 0.003) return;
+    const length = Math.min(24, scale * 0.5) * Math.sqrt(strength) / (0.22 + Math.sqrt(strength));
+    const ux = dx / strength, uy = -dy / strength;
+    const tipX = x + ux * length * .5, tipY = y + uy * length * .5;
+    ctx.lineWidth = radiative ? 1.65 : 1.15;
+    ctx.strokeStyle = radiative ? "#a95509" : "#496879";
+    ctx.globalAlpha = Math.min(1, .4 + 2 * Math.sqrt(strength));
+    ctx.beginPath();
+    ctx.moveTo(x - ux * length * .5, y - uy * length * .5);
+    ctx.lineTo(tipX, tipY);
+    const head = Math.min(4, length * .34);
+    ctx.moveTo(tipX - head * ux - .58 * head * uy, tipY - head * uy + .58 * head * ux);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(tipX - head * ux + .58 * head * uy, tipY - head * uy - .58 * head * ux);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  const step = narrow ? 23 : 26;
+  const radiusSteps = Math.ceil(w / (2 * step));
+  for (let column = -radiusSteps; column <= radiusSteps; column++) {
+    const px = w / 2 + column * step;
+    if (px < 12 || px > w - 12) continue;
+    for (let py = step * .56; py < h - 9; py += step) {
+      const field = fieldAt((px - w / 2) / scale, (originY - py) / scale, now);
+      if (!field) continue;
+      if (mode.value === "radiation") vector(px, py, field.rx, field.ry, true);
+      else vector(px, py, field.x, field.y, false);
+    }
+  }
+
+  const particle = motion(now);
+  ctx.strokeStyle = "#086b91";
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  const first = motion(initialTime - 9);
+  ctx.moveTo(sx(first.x), sy(first.y));
+  for (let t = initialTime - 9; t < now; t += .08) {
+    const point = motion(t);
+    ctx.lineTo(sx(point.x), sy(point.y));
+  }
+  ctx.lineTo(sx(particle.x), sy(particle.y));
+  ctx.stroke();
+
+  function charge(x, y, radius, color, glyph) {
+    ctx.beginPath();
+    ctx.arc(sx(x), sy(y), radius, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "bold 15px system-ui";
+    ctx.fillText(glyph, sx(x), sy(y) - 1);
+  }
+
+  charge(0, -1.13, 11, "#7b3f87", "+");
+  charge(particle.x, particle.y, 10, "#086b91", "−");
+}
+
+function updateControls() {
+  slider.value = now.toFixed(2);
+  clock.textContent = number.format(now);
+  play.textContent = running ? "Pause" : now >= finalTime ? "Neu starten" : "Start";
+  const phase = now <= start
+    ? "Vor der Ablenkung. Das Elektron bewegt sich gleichförmig. Es ist noch kein Strahlungsfeld entstanden."
+    : now < finish
+      ? "Während der Ablenkung. Die Geschwindigkeit ändert ihre Richtung. Das Strahlungsfeld beginnt sich auszubreiten."
+      : "Nach der Ablenkung. Das Elektron bewegt sich wieder gleichförmig. Das während der Ablenkung erzeugte Strahlungsfeld läuft weiter.";
+  if (stage.textContent !== phase) stage.textContent = phase;
+}
+
+play.addEventListener("click", () => {
+  if (now >= finalTime) now = initialTime;
+  running = !running;
+  redraw = true;
+});
+reset.addEventListener("click", () => {
+  running = false;
+  now = initialTime;
+  redraw = true;
+});
+slider.addEventListener("input", () => {
+  running = false;
+  now = Number(slider.value);
+  redraw = true;
+});
+mode.addEventListener("change", () => { redraw = true; });
+new ResizeObserver(() => { redraw = true; }).observe(canvas);
+reducedMotion.addEventListener("change", event => {
+  if (event.matches) running = false;
+  redraw = true;
+});
+
+function frame(timestamp) {
+  if (running && previous) {
+    now = Math.min(finalTime, now + Math.min(.06, (timestamp - previous) / 1000) * 1.2);
+    if (now >= finalTime) running = false;
+    redraw = true;
+  }
+  previous = timestamp;
+  if (redraw) {
+    draw();
+    updateControls();
+    redraw = false;
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
